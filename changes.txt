@@ -20,9 +20,9 @@ v4:
     Otherwise pretty much the same algorithm
 
 v5:
-    Obviously vectorization aint happening even thoug change of structures
-    This is due to weird access patters interfering with vectorization
-    Perhaps, we can rewrite code to utilize vectorization
+    rewrote so that vectorization was able to happen,
+    Changes to i:th particle accumulate inside j loop,
+    write happens outside j loop.
 
 v6: 
     v5 was faster because inner loop was able to vectorized
