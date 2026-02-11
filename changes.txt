@@ -1,0 +1,32 @@
+v1:
+    ytungs version, have optimized algorithm for calculating the forces
+    for i:th particle only checks i+1,...,N particle, 
+
+v2:
+    removed mallocs inside loop and used pointer swapping instead inside main loop, no improvement, possibly due to malloc calls are cheap compared to heavy computations in the inner loop
+
+v3:
+    put const everywhere, and tried moving force state vectors outside of loop, no improvement, possibly due to malloc calls are cheap compared to heavy computations in the inner loop
+
+v4:
+    Defined a new struct called Gal_state, instead of having particles as an Array of structures gal state will be a Structure of arrays, prompting better
+    data locality, keeping posx for all particles nearby etc, ex:
+
+    AoS
+    [x1, y1, m1, dx1, dy1, b1][x2, y2, m2, dx2, dy2, b2]...up to Nth particle
+    SoA
+    [x1, x2, x3,...,xN][y1, y2, y3,...,yN][m1, m2, m3,...,mN]...
+
+    Otherwise pretty much the same algorithm
+
+v5:
+    Obviously vectorization aint happening even thoug change of structures
+    This is due to weird access patters interfering with vectorization
+    Perhaps, we can rewrite code to utilize vectorization
+
+v6: 
+    v5 was faster because inner loop was able to vectorized
+    v1 was able to vectorize writing to memory, 
+    so v6 is a combination of both of those approaches
+    was not faster.
+
