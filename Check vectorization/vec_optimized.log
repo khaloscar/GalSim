@@ -1,0 +1,2 @@
+./galsim_v6.c:127:31: optimized: loop vectorized using 16 byte vectors
+./galsim_v6.c:127:31: optimized: loop vectorized using 16 byte vectors

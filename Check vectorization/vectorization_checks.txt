@@ -1,0 +1,119 @@
+v1:
+    Optimized:
+        ./galsim_v1.c:125:33: optimized: basic block part vectorized using 16 byte vectors
+        
+        This vectorization happened at:
+            particles_next[i].pos_x = pos_x_next;
+            particles_next[i].pos_y = pos_y_next;
+            particles_next[i].vel_x = vel_x_next;
+            particles_next[i].vel_y = vel_y_next;
+
+
+    Missed:
+        ./galsim_v1.c:87:23: missed: couldn't vectorize loop
+        ./galsim_v1.c:87:23: missed: not vectorized: control flow in loop.
+        ./galsim_v1.c:97:29: missed: couldn't vectorize loop
+        ./galsim_v1.c:108:23: missed: not vectorized: complicated access pattern.
+        ./galsim_v1.c:85:31: missed: statement clobbers memory: f_x_ij_59 = calloc (_3, 8);
+        ./galsim_v1.c:86:31: missed: statement clobbers memory: f_y_ij_61 = calloc (_3, 8);
+        ./galsim_v1.c:129:5: missed: statement clobbers memory: free (f_x_ij_59);
+        ./galsim_v1.c:130:5: missed: statement clobbers memory: free (f_y_ij_61);
+
+        // 87 is i loop
+        // 97 is j loop
+        // 108 is update of force state vectors
+        // 85, 86 are the callocs to reset force state vectors to zero
+        // 129, 130 for freeing those
+        // f-state vectors happens every time-step
+        // big loss might be from the weird access patters of the 
+        // symmetric update?
+
+        /usr/include/x86_64-linux-gnu/bits/string_fortified.h:29:10: missed: statement clobbers memory: __builtin_memcpy (particles_41, particles_next_44, _7);
+
+        // pertains to memcpy in main loop
+
+v2:
+    Optimized:
+        ./galsim_v2.c:124:28: optimized: basic block part vectorized using 16 byte vectors
+
+        // same as v1
+
+    Missed:
+
+        ./galsim_v2.c:86:23: missed: couldn't vectorize loop
+        ./galsim_v2.c:86:23: missed: not vectorized: control flow in loop.
+        ./galsim_v2.c:96:29: missed: couldn't vectorize loop
+        ./galsim_v2.c:107:23: missed: not vectorized: complicated access pattern.
+        ./galsim_v2.c:84:31: missed: statement clobbers memory: f_x_ij_58 = calloc (_3, 8);
+        ./galsim_v2.c:85:31: missed: statement clobbers memory: f_y_ij_60 = calloc (_3, 8);
+        ./galsim_v2.c:128:5: missed: statement clobbers memory: free (f_x_ij_58);
+        ./galsim_v2.c:129:5: missed: statement clobbers memory: free (f_y_ij_60);
+
+        // same as v1
+
+        // although memcpy clobber memory problem is gone from main loop
+
+v3:
+    Optimized:
+        // same
+
+    Missed:
+        ./galsim_v3.c:82:23: missed: couldn't vectorize loop
+        ./galsim_v3.c:82:23: missed: not vectorized: control flow in loop.
+        ./galsim_v3.c:92:29: missed: couldn't vectorize loop
+        ./galsim_v3.c:103:23: missed: not vectorized: complicated access pattern.
+        /usr/include/x86_64-linux-gnu/bits/string_fortified.h:59:10: missed: statement clobbers memory: __builtin_memset (f_x_ij_55(D), 0, _2);
+        /usr/include/x86_64-linux-gnu/bits/string_fortified.h:59:10: missed: statement clobbers memory: __builtin_memset (f_y_ij_56(D), 0, _2);
+        v4:
+
+        // same pattern 
+
+v4:        
+    Optimized:
+        // no more vectorization writing to particle i
+    Missed:
+        ./galsim_v4.c:134:23: missed: couldn't vectorize loop
+        ./galsim_v4.c:134:23: missed: not vectorized: control flow in loop.
+        ./galsim_v4.c:144:29: missed: couldn't vectorize loop
+        ./galsim_v4.c:155:23: missed: not vectorized: complicated access pattern.
+        /usr/include/x86_64-linux-gnu/bits/string_fortified.h:59:10: missed: statement clobbers memory: __builtin_memset (f_x_ij_63(D), 0, _2);
+        /usr/include/x86_64-linux-gnu/bits/string_fortified.h:59:10: missed: statement clobbers memory: __builtin_memset (f_y_ij_64(D), 0, _2);
+
+        // 134 is the outher i loop - update all particles
+        // 144 is the inner j=i+1 loop - symmetric update
+        // 155 is the writes to force state vectors inside j loop
+
+        ./galsim_v4.c:229:13: missed: statement clobbers memory: update_state (_71, particles_50, delta_t_42, G_43, 1.00000000000000002081668171172168513294309377670288085938e-3, f_x_ij_45, f_y_ij_47);
+        ./galsim_v4.c:245:13: missed: statement clobbers memory: update_state (_71, particles_50, delta_t_42, G_43, 1.00000000000000002081668171172168513294309377670288085938e-3, f_x_ij_45, f_y_ij_47);
+
+        // These two are in the main loop for time stepping
+
+v5:
+    Optimized:
+        ./galsim_v5.c:146:29: optimized: loop vectorized using 16 byte vectors
+
+    Missed:
+
+        ./galsim_v5.c:134:23: missed: couldn't vectorize loop
+        ./galsim_v5.c:134:23: missed: not vectorized: control flow in loop.
+        /usr/include/x86_64-linux-gnu/bits/string_fortified.h:59:10: missed: statement clobbers memory: __builtin_memset (f_x_ij_63(D), 0, _2);
+        /usr/include/x86_64-linux-gnu/bits/string_fortified.h:59:10: missed: statement clobbers memory: __builtin_memset (f_y_ij_64(D), 0, _2);
+
+        // i loop not vectorized
+
+v6:
+    Optimized:
+        ./galsim_v6.c:127:31: optimized: loop vectorized using 16 byte vectors
+    Missed:
+        same
+    
+    // no real speed up benefit
+
+v7:
+    Optimized:
+
+    Missed:
+    
+
+
+

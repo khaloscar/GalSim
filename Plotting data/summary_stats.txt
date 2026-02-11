@@ -1,0 +1,18 @@
+Benchmark summary
+=================
+
+Largest N = 10000 (timesteps=200)
+  v1: mean=34.0337 s, std=0.397366 s, runs=5
+  v2: mean=34.0816 s, std=0.618658 s, runs=5
+  v3: mean=33.8987 s, std=0.441322 s, runs=5
+  v4: mean=33.831 s, std=0.426824 s, runs=5
+  v5: mean=19.5115 s, std=0.461746 s, runs=5
+  v6: mean=33.5453 s, std=0.31842 s, runs=5
+
+Largest timesteps = 200 (N=10000)
+  v1: mean=34.0337 s, std=0.397366 s, runs=5
+  v2: mean=34.0816 s, std=0.618658 s, runs=5
+  v3: mean=33.8987 s, std=0.441322 s, runs=5
+  v4: mean=33.831 s, std=0.426824 s, runs=5
+  v5: mean=19.5115 s, std=0.461746 s, runs=5
+  v6: mean=33.5453 s, std=0.31842 s, runs=5
