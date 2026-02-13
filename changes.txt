@@ -5,10 +5,10 @@ v1:
 v2:
     removed mallocs inside loop and used pointer swapping instead inside main loop, no improvement, possibly due to malloc calls are cheap compared to heavy computations in the inner loop
 
-v3:
+v2:
     put const everywhere, and tried moving force state vectors outside of loop, no improvement, possibly due to malloc calls are cheap compared to heavy computations in the inner loop
 
-v4:
+v3: 
     Defined a new struct called Gal_state, instead of having particles as an Array of structures gal state will be a Structure of arrays, prompting better
     data locality, keeping posx for all particles nearby etc, ex:
 
@@ -19,14 +19,7 @@ v4:
 
     Otherwise pretty much the same algorithm
 
-v5:
+v4:
     rewrote so that vectorization was able to happen,
     Changes to i:th particle accumulate inside j loop,
     write happens outside j loop.
-
-v6: 
-    v5 was faster because inner loop was able to vectorized
-    v1 was able to vectorize writing to memory, 
-    so v6 is a combination of both of those approaches
-    was not faster.
-

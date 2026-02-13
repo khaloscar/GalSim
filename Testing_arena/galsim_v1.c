@@ -162,10 +162,8 @@ int main(int argc, char *argv[]) {
     double delta_t = strtod(argv[4], NULL);
     bool en_graphics = (strcmp(argv[5], "1") == 0);
 
-    FILE *fp = fopen("result.gal", "wb");
 
     Particle* particles = read_configuration(filename, N);
-    fclose(fp);
     Particle* particles_next = (Particle*)malloc(N * sizeof(Particle));
     memcpy(particles_next, particles, N * sizeof(Particle));
 

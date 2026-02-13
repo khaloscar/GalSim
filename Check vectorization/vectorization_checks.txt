@@ -53,7 +53,7 @@ v2:
 
         // although memcpy clobber memory problem is gone from main loop
 
-v3:
+v2:
     Optimized:
         // same
 
@@ -68,7 +68,7 @@ v3:
 
         // same pattern 
 
-v4:        
+v3:        
     Optimized:
         // no more vectorization writing to particle i
     Missed:
@@ -88,7 +88,7 @@ v4:
 
         // These two are in the main loop for time stepping
 
-v5:
+v4:
     Optimized:
         ./galsim_v5.c:146:29: optimized: loop vectorized using 16 byte vectors
 
@@ -100,20 +100,6 @@ v5:
         /usr/include/x86_64-linux-gnu/bits/string_fortified.h:59:10: missed: statement clobbers memory: __builtin_memset (f_y_ij_64(D), 0, _2);
 
         // i loop not vectorized
-
-v6:
-    Optimized:
-        ./galsim_v6.c:127:31: optimized: loop vectorized using 16 byte vectors
-    Missed:
-        same
-    
-    // no real speed up benefit
-
-v7:
-    Optimized:
-
-    Missed:
-    
 
 
 

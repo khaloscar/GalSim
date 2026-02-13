@@ -1,0 +1,49 @@
+
+v4:
+
+wsl-khalo@Oscar-PC:Assignment3/graphics$ valgrind --tool=memcheck ./galsim 100 ../input_data/ellipse_N_00100.gal 100 0.00001 0
+==646227== Memcheck, a memory error detector
+==646227== Copyright (C) 2002-2022, and GNU GPL'd, by Julian Seward et al.
+==646227== Using Valgrind-3.22.0 and LibVEX; rerun with -h for copyright info
+==646227== Command: ./galsim 100 ../input_data/ellipse_N_00100.gal 100 0.00001 0
+==646227==
+==646227==
+==646227== HEAP SUMMARY:
+==646227==     in use at exit: 0 bytes in 0 blocks
+==646227==   total heap usage: 16 allocs, 16 frees, 15,704 bytes allocated
+==646227==
+==646227== All heap blocks were freed -- no leaks are possible
+==646227==
+==646227== For lists of detected and suppressed errors, rerun with: -s
+==646227== ERROR SUMMARY: 0 errors from 0 contexts (suppressed: 0 from 0)
+
+==649448== Callgrind, a call-graph generating cache profiler
+==649448== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==649448== Using Valgrind-3.22.0 and LibVEX; rerun with -h for copyright info
+==649448== Command: ./galsim 100 ../input_data/ellipse_N_00100.gal 100 0.00001 0
+==649448==
+--649448-- warning: L3 cache found, using its data for the LL simulation.
+==649448== For interactive control, run 'callgrind_control -h'.
+==649448==
+==649448== Events    : Ir Dr Dw I1mr D1mr D1mw ILmr DLmr DLmw Bc Bcm Bi Bim
+==649448== Collected : 17896713 2719882 1138826 1642 3493 1270 1578 2560 1214 608587 16846 4813 472
+==649448==
+==649448== I   refs:      17,896,713
+==649448== I1  misses:         1,642
+==649448== LLi misses:         1,578
+==649448== I1  miss rate:       0.01%
+==649448== LLi miss rate:       0.01%
+==649448==
+==649448== D   refs:       3,858,708  (2,719,882 rd + 1,138,826 wr)
+==649448== D1  misses:         4,763  (    3,493 rd +     1,270 wr)
+==649448== LLd misses:         3,774  (    2,560 rd +     1,214 wr)
+==649448== D1  miss rate:        0.1% (      0.1%   +       0.1%  )
+==649448== LLd miss rate:        0.1% (      0.1%   +       0.1%  )
+==649448==
+==649448== LL refs:            6,405  (    5,135 rd +     1,270 wr)
+==649448== LL misses:          5,352  (    4,138 rd +     1,214 wr)
+==649448== LL miss rate:         0.0% (      0.0%   +       0.1%  )
+==649448==
+==649448== Branches:         613,400  (  608,587 cond +     4,813 ind)
+==649448== Mispredicts:       17,318  (   16,846 cond +       472 ind)
+==649448== Mispred rate:         2.8% (      2.8%     +       9.8%   )

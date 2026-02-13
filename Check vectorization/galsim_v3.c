@@ -42,68 +42,120 @@ void keep_within_box(float* xA, float* yA) {
 
 // graphic ---
 
-typedef struct {
-    double pos_x;
-    double pos_y;
-    const double mass;
-    double vel_x;
-    double vel_y;
-    double brightness;
-} Particle;
+// Array of Structs approach, easy to understand and implement 
+// objectwise manipulations
+// although, problems is that between two particles data is structured like
+// [x1, y1, m1, dx1, dy1, b1][x2, y2, m2, dx2, dy2, b2]...up to Nth particle
 
-Particle* read_configuration(const char* fileName, const int N) {
+// Struct of Arrays, keeps relevant data contigious
+// goal is to make it easier for the compiler
+// to use SMID, since the data is structured like
+// [x1, x2, x3,...,xN][y1, y2, y3,...,yN][m1, m2, m3,...,mN]...and so on for the other properties
+
+typedef struct {
+    double *x;
+    double *y;
+    double *mass;
+    double *dx;
+    double *dy;
+    double *brightness;
+} Gal_state;
+
+Gal_state* init_state(const int N) {
+
+    Gal_state* state = (Gal_state*)malloc(sizeof(Gal_state));
+    state->x = (double*)malloc(N * sizeof(double));
+    state->y = (double*)malloc(N * sizeof(double));
+    state->dx = (double*)malloc(N * sizeof(double));
+    state->dy = (double*)malloc(N * sizeof(double));
+    state->mass = (double*)malloc(N * sizeof(double));
+    state->brightness = (double*)malloc(N * sizeof(double));
+
+    return state;
+}
+
+void free_state_memory(Gal_state *state) {
+    free(state->x);
+    free(state->y);
+    free(state->mass);
+    free(state->dx);
+    free(state->dy);
+    free(state->brightness);
+
+    state->x = NULL;
+    state->y = NULL;
+    state->mass = NULL;
+    state->dx = NULL;
+    state->dy = NULL;
+    state->brightness = NULL;
+}
+
+Gal_state* read_state_config(const char* fileName, const int N) {
     FILE *fp;
-    fp = fopen(fileName, "r");
+    fp = fopen(fileName, "rb");
 
     if (fp == NULL) {
         printf("open file error\n");
         return NULL;
     }
 
-    Particle* particles = (Particle*)malloc(N * sizeof(Particle));
+    Gal_state* particles = init_state(N);
+
 
     for (int i = 0; i < N; i++)
     {   
-        if (fread(&particles[i], sizeof(Particle), 1, fp) != 1)
-        {
-            printf("fread failed at particle %d\n", i);
-            exit(EXIT_FAILURE);
-        }
+        if (
+            fread(&particles->x[i], sizeof(double), 1, fp) != 1 ||
+            fread(&particles->y[i], sizeof(double), 1, fp) != 1 ||
+            fread(&particles->mass[i], sizeof(double), 1, fp) != 1 ||
+            fread(&particles->dx[i], sizeof(double), 1, fp) != 1 ||
+            fread(&particles->dy[i], sizeof(double), 1, fp) != 1 ||
+            fread(&particles->brightness[i], sizeof(double), 1, fp) != 1
+            ) 
+            {
+                printf("Error reading particle %d\n", i);
+                free_state_memory(particles);
+                free(particles);
+                fclose(fp);
+                return NULL;
+            }
     }
 
     fclose(fp);
     return particles;
 }
 
-void update_particles(const int N, Particle*  particles, const double delta_t, const double G, const double epsilon, double *f_x_ij, double* f_y_ij) {
+void update_state(const int N, Gal_state*  particles,
+                const double delta_t, const double G, const double epsilon,
+                double *f_x_ij, double* f_y_ij) {
 
     memset(f_x_ij, 0, N*sizeof(double));
     memset(f_y_ij, 0, N*sizeof(double));
     for (int i = 0; i < N; i++)
     {        
         //Copy particle[i] to local variables avoiding reading memory each time
-        const double pos_x_i = particles[i].pos_x; 
-        const double pos_y_i = particles[i].pos_y;
-        const double vel_x_i = particles[i].vel_x;
-        const double vel_y_i = particles[i].vel_y;
-        const double mass_i = particles[i].mass;
+        const double pos_x_i = particles->x[i];
+        const double pos_y_i = particles->y[i];
+        const double vel_x_i = particles->dx[i];
+        const double vel_y_i = particles->dy[i];
+        const double mass_i = particles->mass[i];
 
         // j starts from i+1 to calculate each particle pair only once
         for (int j = i+1; j < N; j++)
         {
-            const double mass_j = particles[j].mass;
-            const double pos_x_j = particles[j].pos_x; //these are only used once, no, benefit to using them
-            const double pos_y_j = particles[j].pos_y;
+            const double mass_j = particles->mass[j];
+            const double pos_x_j = particles->x[j];
+            const double pos_y_j = particles->y[j];
     
             const double r_x = pos_x_i - pos_x_j;
             const double r_y = pos_y_i - pos_y_j;
-            const double r_ij_mag = sqrt(r_x*r_x + r_y*r_y) + epsilon; // is sqrt really needed ??
+            const double r_ij_mag = sqrt(r_x*r_x + r_y*r_y) + epsilon;
             const double div = 1/((r_ij_mag)*(r_ij_mag)*(r_ij_mag));
             // Update forces symmetrically for both particles: F_ij = -F_ji
             f_x_ij[i] += mass_j * div * r_x;
             f_y_ij[i] += mass_j * div * r_y;
             f_x_ij[j] += - mass_i * div * r_x;
-            f_y_ij[j] += - mass_i * div * r_y; //the f things holds the whole next state pretty much, could use global holder for the forces and then do the same thing, avoids calloc calls atleast, maybe do one big for x and y, to ensure memory is contigious
+            f_y_ij[j] += - mass_i * div * r_y;
         }
 
         const double F_x = -G * mass_i * f_x_ij[i];
@@ -115,22 +167,22 @@ void update_particles(const int N, Particle*  particles, const double delta_t, c
         const double pos_y_next = pos_y_i + delta_t * vel_y_next;
 
         // update
-        particles[i].pos_x = pos_x_next;
-        particles[i].pos_y = pos_y_next;
-        particles[i].vel_x = vel_x_next;
-        particles[i].vel_y = vel_y_next;
+        particles->x[i] = pos_x_next;
+        particles->y[i] = pos_y_next;
+        particles->dx[i] = vel_x_next;
+        particles->dy[i] = vel_y_next;
     }
 }
 
-void write_history(FILE* fp, int N, Particle* particles) {
+void write_state(FILE* fp, int N, Gal_state* particles) {
     for (int i = 0; i < N; i++)
     {
-        fwrite(&particles[i].pos_x, sizeof(double), 1, fp);
-        fwrite(&particles[i].pos_y, sizeof(double), 1, fp);
-        fwrite(&particles[i].mass, sizeof(double), 1, fp);
-        fwrite(&particles[i].vel_x, sizeof(double), 1, fp);
-        fwrite(&particles[i].vel_y, sizeof(double), 1, fp);
-        fwrite(&particles[i].brightness, sizeof(double), 1, fp);
+        fwrite(&particles->x[i], sizeof(double), 1, fp);
+        fwrite(&particles->y[i], sizeof(double), 1, fp);
+        fwrite(&particles->mass[i], sizeof(double), 1, fp);
+        fwrite(&particles->dx[i], sizeof(double), 1, fp);
+        fwrite(&particles->dy[i], sizeof(double), 1, fp);
+        fwrite(&particles->brightness[i], sizeof(double), 1, fp);
     }
 }
 
@@ -157,9 +209,9 @@ int main(int argc, char *argv[]) {
     double* f_y_ij = (double*)malloc(N*sizeof(double)); // These are used to efficiently pre-compute forces, want to avoid calloc -> memset inside loop is used to reset the arrays
 
     FILE *fp = fopen("result.gal", "wb");
-
-    Particle *particles = read_configuration(filename, N); // current state
     fclose(fp);
+
+    Gal_state *particles = read_state_config(filename, N);
 
     if (en_graphics)
     {
@@ -172,10 +224,14 @@ int main(int argc, char *argv[]) {
             ClearScreen();
             for (int i = 0; i < N; i++)
             {
-                DrawCircle(particles[i].pos_x, particles[i].pos_y, L, W, circleRadius, 1.0/(N+2)*(i+1));
+                DrawCircle(particles->x[i], particles->y[i], L, W, circleRadius, 1.0/(N+2)*(i+1));
             }
 
-            update_particles(N, particles, delta_t, G, epsilon, f_x_ij, f_y_ij);
+            update_state(N, particles,
+                        delta_t, G, epsilon,
+                        f_x_ij, f_y_ij);
+            // ptr swapping ensruing current state is updated
+
 
             Refresh();
             usleep(10000);
@@ -187,13 +243,14 @@ int main(int argc, char *argv[]) {
     {
         for (int step = 0; step < nsteps; step++)
         {
-            update_particles(N, particles, delta_t, G, epsilon, f_x_ij, f_y_ij);
+            update_state(N, particles,
+                        delta_t, G, epsilon,
+                        f_x_ij, f_y_ij);
         }
     }
     
     
-    // To do
-    // free struct Particle
+
     free(particles);
     free(f_x_ij);
     free(f_y_ij);
@@ -206,4 +263,4 @@ int main(int argc, char *argv[]) {
 
 }
 
-// pretty much all "optimizations" I tried did nothing...
+// Gonna test better structure for cache locality

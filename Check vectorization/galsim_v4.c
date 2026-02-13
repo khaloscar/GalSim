@@ -125,9 +125,9 @@ Gal_state* read_state_config(const char* fileName, const int N) {
     return particles;
 }
 
-void update_state(const int N, Gal_state*  particles,
+void update_state(const int N, Gal_state* restrict particles,
                 const double delta_t, const double G, const double epsilon,
-                double *f_x_ij, double* f_y_ij) {
+                double* restrict f_x_ij, double* restrict f_y_ij) {
 
     memset(f_x_ij, 0, N*sizeof(double));
     memset(f_y_ij, 0, N*sizeof(double));
@@ -136,10 +136,12 @@ void update_state(const int N, Gal_state*  particles,
         //Copy particle[i] to local variables avoiding reading memory each time
         const double pos_x_i = particles->x[i];
         const double pos_y_i = particles->y[i];
+        const double mass_i = particles->mass[i];
         const double vel_x_i = particles->dx[i];
         const double vel_y_i = particles->dy[i];
-        const double mass_i = particles->mass[i];
 
+        double fxi = 0.0;
+        double fyi = 0.0;
         // j starts from i+1 to calculate each particle pair only once
         for (int j = i+1; j < N; j++)
         {
@@ -152,17 +154,20 @@ void update_state(const int N, Gal_state*  particles,
             const double r_ij_mag = sqrt(r_x*r_x + r_y*r_y) + epsilon;
             const double div = 1/((r_ij_mag)*(r_ij_mag)*(r_ij_mag));
             // Update forces symmetrically for both particles: F_ij = -F_ji
-            f_x_ij[i] += mass_j * div * r_x;
-            f_y_ij[i] += mass_j * div * r_y;
+            fxi += mass_j * div * r_x; //accumulate changes to i here instead of changing memory each iteration, this made it possible to vectorize
+            fyi += mass_j * div * r_y;
             f_x_ij[j] += - mass_i * div * r_x;
             f_y_ij[j] += - mass_i * div * r_y;
         }
+
+        f_x_ij[i] += fxi; // accumulated changes are written to i:th particle
+        f_y_ij[i] += fyi;
 
         const double F_x = -G * mass_i * f_x_ij[i];
         const double F_y = -G * mass_i * f_y_ij[i];
         const double mass_i_div = 1.0f / mass_i;
         const double vel_x_next = vel_x_i + delta_t * F_x * mass_i_div;
-        const double vel_y_next = vel_y_i + delta_t * F_y * mass_i_div; // last four definitons isnt used, save 4x mem
+        const double vel_y_next = vel_y_i + delta_t * F_y * mass_i_div; // last four definitons isnt used, save 4x mem?
         const double pos_x_next = pos_x_i + delta_t * vel_x_next;
         const double pos_y_next = pos_y_i + delta_t * vel_y_next;
 
@@ -206,10 +211,10 @@ int main(int argc, char *argv[]) {
     const double G = 100.0f/N; const double epsilon = 1e-3; // in this case epsilon is really compile time constant
 
     double* f_x_ij = (double*)malloc(N*sizeof(double));
-    double* f_y_ij = (double*)malloc(N*sizeof(double)); // These are used to efficiently pre-compute forces, want to avoid calloc -> memset inside loop is used to reset the arrays
+    double* f_y_ij = (double*)malloc(N*sizeof(double)); // These are used to efficiently pre-compute forces, want to avoid calloc -> memset inside loop is used to reset the arrays?? Idk if it does anything useful in this code though
 
     FILE *fp = fopen("result.gal", "wb");
-    fclose(fp);
+    fclose(fp); // i dont use this for timings idc
 
     Gal_state *particles = read_state_config(filename, N);
 
@@ -230,8 +235,6 @@ int main(int argc, char *argv[]) {
             update_state(N, particles,
                         delta_t, G, epsilon,
                         f_x_ij, f_y_ij);
-            // ptr swapping ensruing current state is updated
-
 
             Refresh();
             usleep(10000);
@@ -250,7 +253,7 @@ int main(int argc, char *argv[]) {
     }
     
     
-
+    free_state_memory(particles);
     free(particles);
     free(f_x_ij);
     free(f_y_ij);
@@ -263,4 +266,8 @@ int main(int argc, char *argv[]) {
 
 }
 
-// Gonna test better structure for cache locality
+// This code changes the structure of data
+// also it is able to vectorize part of the computations
+// added const everywhere
+// this code does not write final state to file
+// this code times the main loop and writes the time to file

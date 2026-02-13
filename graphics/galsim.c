@@ -5,29 +5,6 @@
 #include <math.h>
 #include "graphics.h"
 
-#include <sys/time.h>
-
-double get_wall_seconds() {
-    struct timeval tv;
-    gettimeofday(&tv, NULL);
-    return tv.tv_sec + (double)tv.tv_usec / 1000000;
-}
-
-void log_result(const char *filename,
-    double runtime,
-    int N,
-    const char *version)
-{
-FILE *f = fopen(filename, "a");
-if (!f) {
-perror("fopen");
-return;
-}
-
-fprintf(f, "%f %d %s\n", runtime, N, version);
-fclose(f);
-}
-
 // graphic +++
 const float circleRadius=0.005, circleColor=0;
 const int windowWidth=800;
@@ -41,95 +18,152 @@ void keep_within_box(float* xA, float* yA) {
 
 // graphic ---
 
-typedef struct {
-    double pos_x;
-    double pos_y;
-    const double mass;
-    double vel_x;
-    double vel_y;
-    double brightness;
-} Particle;
+// Array of Structs approach, easy to understand and implement 
+// objectwise manipulations
+// although, problems is that between two particles data is structured like
+// [x1, y1, m1, dx1, dy1, b1][x2, y2, m2, dx2, dy2, b2]...up to Nth particle
 
-Particle* read_configuration(const char* fileName, const int N) {
+// Struct of Arrays, keeps relevant data contigious
+// goal is to make it easier for the compiler
+// to use SMID, since the data is structured like
+// [x1, x2, x3,...,xN][y1, y2, y3,...,yN][m1, m2, m3,...,mN]...and so on for the other properties
+
+typedef struct {
+    double *x;
+    double *y;
+    double *mass;
+    double *dx;
+    double *dy;
+    double *brightness;
+} Gal_state;
+
+Gal_state* init_state(const int N) {
+
+    Gal_state* state = (Gal_state*)malloc(sizeof(Gal_state));
+    state->x = (double*)malloc(N * sizeof(double));
+    state->y = (double*)malloc(N * sizeof(double));
+    state->dx = (double*)malloc(N * sizeof(double));
+    state->dy = (double*)malloc(N * sizeof(double));
+    state->mass = (double*)malloc(N * sizeof(double));
+    state->brightness = (double*)malloc(N * sizeof(double));
+
+    return state;
+}
+
+void free_state_memory(Gal_state *state) {
+    free(state->x);
+    free(state->y);
+    free(state->mass);
+    free(state->dx);
+    free(state->dy);
+    free(state->brightness);
+
+    state->x = NULL;
+    state->y = NULL;
+    state->mass = NULL;
+    state->dx = NULL;
+    state->dy = NULL;
+    state->brightness = NULL;
+}
+
+Gal_state* read_state_config(const char* fileName, const int N) {
     FILE *fp;
-    fp = fopen(fileName, "r");
+    fp = fopen(fileName, "rb");
 
     if (fp == NULL) {
         printf("open file error\n");
         return NULL;
     }
 
-    Particle* particles = (Particle*)malloc(N * sizeof(Particle));
+    Gal_state* particles = init_state(N);
+
 
     for (int i = 0; i < N; i++)
     {   
-        if (fread(&particles[i], sizeof(Particle), 1, fp) != 1)
-        {
-            printf("fread failed at particle %d\n", i);
-            exit(EXIT_FAILURE);
-        }
+        if (
+            fread(&particles->x[i], sizeof(double), 1, fp) != 1 ||
+            fread(&particles->y[i], sizeof(double), 1, fp) != 1 ||
+            fread(&particles->mass[i], sizeof(double), 1, fp) != 1 ||
+            fread(&particles->dx[i], sizeof(double), 1, fp) != 1 ||
+            fread(&particles->dy[i], sizeof(double), 1, fp) != 1 ||
+            fread(&particles->brightness[i], sizeof(double), 1, fp) != 1
+            ) 
+            {
+                printf("Error reading particle %d\n", i);
+                free_state_memory(particles);
+                free(particles);
+                fclose(fp);
+                return NULL;
+            }
     }
 
     fclose(fp);
     return particles;
 }
 
-void update_particles(const int N, Particle*  particles, Particle*  particles_next, const double delta_t, const double G, const double epsilon, double *f_x_ij, double* f_y_ij) {
+void update_state(const int N, Gal_state* restrict particles,
+                const double delta_t, const double G, const double epsilon,
+                double* restrict f_x_ij, double* restrict f_y_ij) {
 
     memset(f_x_ij, 0, N*sizeof(double));
     memset(f_y_ij, 0, N*sizeof(double));
     for (int i = 0; i < N; i++)
     {        
         //Copy particle[i] to local variables avoiding reading memory each time
-        const double pos_x_i = particles[i].pos_x; 
-        const double pos_y_i = particles[i].pos_y;
-        const double vel_x_i = particles[i].vel_x;
-        const double vel_y_i = particles[i].vel_y;
-        const double mass_i = particles[i].mass;
+        const double pos_x_i = particles->x[i];
+        const double pos_y_i = particles->y[i];
+        const double mass_i = particles->mass[i];
+        const double vel_x_i = particles->dx[i];
+        const double vel_y_i = particles->dy[i];
 
+        double fxi = 0.0;
+        double fyi = 0.0;
         // j starts from i+1 to calculate each particle pair only once
         for (int j = i+1; j < N; j++)
         {
-            const double mass_j = particles[j].mass;
-            const double pos_x_j = particles[j].pos_x; //these are only used once, no, benefit to using them
-            const double pos_y_j = particles[j].pos_y;
+            const double mass_j = particles->mass[j];
+            const double pos_x_j = particles->x[j];
+            const double pos_y_j = particles->y[j];
     
             const double r_x = pos_x_i - pos_x_j;
             const double r_y = pos_y_i - pos_y_j;
-            const double r_ij_mag = sqrt(r_x*r_x + r_y*r_y) + epsilon; // is sqrt really needed ??
+            const double r_ij_mag = sqrt(r_x*r_x + r_y*r_y) + epsilon;
             const double div = 1/((r_ij_mag)*(r_ij_mag)*(r_ij_mag));
             // Update forces symmetrically for both particles: F_ij = -F_ji
-            f_x_ij[i] += mass_j * div * r_x;
-            f_y_ij[i] += mass_j * div * r_y;
+            fxi += mass_j * div * r_x; //accumulate changes to i here instead of changing memory each iteration, this made it possible to vectorize
+            fyi += mass_j * div * r_y;
             f_x_ij[j] += - mass_i * div * r_x;
-            f_y_ij[j] += - mass_i * div * r_y; //the f things holds the whole next state pretty much, could use global holder for the forces and then do the same thing, avoids calloc calls atleast, maybe do one big for x and y, to ensure memory is contigious
+            f_y_ij[j] += - mass_i * div * r_y;
         }
+
+        f_x_ij[i] += fxi; // accumulated changes are written to i:th particle
+        f_y_ij[i] += fyi;
 
         const double F_x = -G * mass_i * f_x_ij[i];
         const double F_y = -G * mass_i * f_y_ij[i];
         const double mass_i_div = 1.0f / mass_i;
         const double vel_x_next = vel_x_i + delta_t * F_x * mass_i_div;
-        const double vel_y_next = vel_y_i + delta_t * F_y * mass_i_div; // last four definitons isnt used, save 4x mem
+        const double vel_y_next = vel_y_i + delta_t * F_y * mass_i_div; // last four definitons isnt used, save 4x mem?
         const double pos_x_next = pos_x_i + delta_t * vel_x_next;
         const double pos_y_next = pos_y_i + delta_t * vel_y_next;
 
         // update
-        particles_next[i].pos_x = pos_x_next;
-        particles_next[i].pos_y = pos_y_next;
-        particles_next[i].vel_x = vel_x_next;
-        particles_next[i].vel_y = vel_y_next;
+        particles->x[i] = pos_x_next;
+        particles->y[i] = pos_y_next;
+        particles->dx[i] = vel_x_next;
+        particles->dy[i] = vel_y_next;
     }
 }
 
-void write_history(FILE* fp, int N, Particle* particles) {
+void write_state(FILE* fp, int N, Gal_state* particles) {
     for (int i = 0; i < N; i++)
     {
-        fwrite(&particles[i].pos_x, sizeof(double), 1, fp);
-        fwrite(&particles[i].pos_y, sizeof(double), 1, fp);
-        fwrite(&particles[i].mass, sizeof(double), 1, fp);
-        fwrite(&particles[i].vel_x, sizeof(double), 1, fp);
-        fwrite(&particles[i].vel_y, sizeof(double), 1, fp);
-        fwrite(&particles[i].brightness, sizeof(double), 1, fp);
+        fwrite(&particles->x[i], sizeof(double), 1, fp);
+        fwrite(&particles->y[i], sizeof(double), 1, fp);
+        fwrite(&particles->mass[i], sizeof(double), 1, fp);
+        fwrite(&particles->dx[i], sizeof(double), 1, fp);
+        fwrite(&particles->dy[i], sizeof(double), 1, fp);
+        fwrite(&particles->brightness[i], sizeof(double), 1, fp);
     }
 }
 
@@ -141,10 +175,6 @@ int main(int argc, char *argv[]) {
         return 0;
     }
 
-    const char *version_name = argv[6];
-    const double start = get_wall_seconds();
-
-
     // Runtime and compile time constants
     const int N  = atoi(argv[1]);
     const char* filename = argv[2];
@@ -154,15 +184,9 @@ int main(int argc, char *argv[]) {
     const double G = 100.0f/N; const double epsilon = 1e-3; // in this case epsilon is really compile time constant
 
     double* f_x_ij = (double*)malloc(N*sizeof(double));
-    double* f_y_ij = (double*)malloc(N*sizeof(double)); // These are used to efficiently pre-compute forces, want to avoid calloc -> memset inside loop is used to reset the arrays
+    double* f_y_ij = (double*)malloc(N*sizeof(double)); // These are used to efficiently pre-compute forces, want to avoid calloc -> memset inside loop is used to reset the arrays?? Idk if it does anything useful in this code though
 
-    FILE *fp = fopen("result.gal", "wb");
-
-    Particle *particles = read_configuration(filename, N); // current state
-    Particle *particles_next = (Particle*)malloc(N * sizeof(Particle)); // next state
-    Particle *tmp; // tmp ptr for swapping of pointers
-    memcpy(particles_next, particles, N * sizeof(Particle)); // fucking brightness need it
-
+    Gal_state *particles = read_state_config(filename, N);
 
     if (en_graphics)
     {
@@ -175,13 +199,12 @@ int main(int argc, char *argv[]) {
             ClearScreen();
             for (int i = 0; i < N; i++)
             {
-                DrawCircle(particles[i].pos_x, particles[i].pos_y, L, W, circleRadius, 1.0/(N+2)*(i+1));
+                DrawCircle(particles->x[i], particles->y[i], L, W, circleRadius, 1.0/(N+2)*(i+1));
             }
 
-            update_particles(N, particles, particles_next, delta_t, G, epsilon, f_x_ij, f_y_ij);
-            tmp = particles;
-            particles = particles_next;
-            particles_next = tmp;
+            update_state(N, particles,
+                        delta_t, G, epsilon,
+                        f_x_ij, f_y_ij);
 
             Refresh();
             usleep(10000);
@@ -193,37 +216,31 @@ int main(int argc, char *argv[]) {
     {
         for (int step = 0; step < nsteps; step++)
         {
-            update_particles(N, particles, particles_next, delta_t, G, epsilon, f_x_ij, f_y_ij);
-            tmp = particles;
-            particles = particles_next;
-            particles_next = tmp;
+            update_state(N, particles,
+                        delta_t, G, epsilon,
+                        f_x_ij, f_y_ij);
         }
     }
     
-    write_history(fp, N, particles);
+    FILE *fp = fopen("result.gal", "wb");
+    write_state(fp, N, particles);
+    fclose(fp);
     
-    // To do
-    // free struct Particle
+    free_state_memory(particles);
     free(particles);
-    free(particles_next);
     free(f_x_ij);
     free(f_y_ij);
     particles = NULL;
-    particles_next = NULL;
     f_y_ij = NULL; f_x_ij = NULL;
+    
 
-    const double runtime = get_wall_seconds() - start;
-    log_result("timings.txt", runtime, N, version_name);
+
     return 0;
 
 }
 
-// Suggestions to improve the code
-// Malloc one big thing for the full simulation, i.e. this can be pre-computed
-// Then just move pointers around instead
-// Will this code vectorize properly? Vectorization should ideally happen in calcuations
-// All things that does not change should be const int or whatever
-// Is it better to utilize global variables?
-
-// Say its stored in a mtrx, each time step along the i row and each particle in the J:th row
-// move out some constants, avoiding the whole recalculate G, epsilon etc, shebang thing
+// This code changes the structure of data
+// also it is able to vectorize part of the computations
+// added const everywhere
+// this code does not write final state to file
+// this code times the main loop and writes the time to file

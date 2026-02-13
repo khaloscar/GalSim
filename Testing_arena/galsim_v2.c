@@ -45,13 +45,13 @@ void keep_within_box(float* xA, float* yA) {
 typedef struct {
     double pos_x;
     double pos_y;
-    double mass;
+    const double mass;
     double vel_x;
     double vel_y;
     double brightness;
 } Particle;
 
-Particle* read_configuration(char* fileName, int N) {
+Particle* read_configuration(const char* fileName, const int N) {
     FILE *fp;
     fp = fopen(fileName, "r");
 
@@ -69,40 +69,36 @@ Particle* read_configuration(char* fileName, int N) {
             printf("fread failed at particle %d\n", i);
             exit(EXIT_FAILURE);
         }
-        // printf("Read file: Particel%d: mass(%.2f) pos(%.2f, %.2f) vel(%.2f, %.2f) brightness(%.2f)\n", i, particles[i].mass,
-        //     particles[i].pos_x, particles[i].pos_y, particles[i].vel_x, particles[i].vel_y, particles[i].brightness);
     }
 
     fclose(fp);
     return particles;
 }
 
-void update_particles(int N, Particle*  particles, double delta_t) {
-    double G = 100.0f/N; //remember to move these two to global scope or something else
-    double epsilon = 1e-3;
+void update_particles(const int N, Particle*  particles, const double delta_t, const double G, const double epsilon, double *f_x_ij, double* f_y_ij) {
 
-    double* f_x_ij = (double*)calloc(N, sizeof(double));
-    double* f_y_ij = (double*)calloc(N, sizeof(double));
+    memset(f_x_ij, 0, N*sizeof(double));
+    memset(f_y_ij, 0, N*sizeof(double));
     for (int i = 0; i < N; i++)
     {        
         //Copy particle[i] to local variables avoiding reading memory each time
-        double pos_x_i = particles[i].pos_x; 
-        double pos_y_i = particles[i].pos_y;
-        double vel_x_i = particles[i].vel_x;
-        double vel_y_i = particles[i].vel_y;
-        double mass_i = particles[i].mass;
+        const double pos_x_i = particles[i].pos_x; 
+        const double pos_y_i = particles[i].pos_y;
+        const double vel_x_i = particles[i].vel_x;
+        const double vel_y_i = particles[i].vel_y;
+        const double mass_i = particles[i].mass;
 
         // j starts from i+1 to calculate each particle pair only once
         for (int j = i+1; j < N; j++)
         {
-            double mass_j = particles[j].mass;
-            double pos_x_j = particles[j].pos_x;
-            double pos_y_j = particles[j].pos_y;
+            const double mass_j = particles[j].mass;
+            const double pos_x_j = particles[j].pos_x;
+            const double pos_y_j = particles[j].pos_y;
     
-            double r_x = pos_x_i - pos_x_j;
-            double r_y = pos_y_i - pos_y_j;
-            double r_ij_mag = sqrt(r_x*r_x + r_y*r_y);
-            double div = 1/((r_ij_mag + epsilon)*(r_ij_mag + epsilon)*(r_ij_mag + epsilon));
+            const double r_x = pos_x_i - pos_x_j;
+            const double r_y = pos_y_i - pos_y_j;
+            const double r_ij_mag = sqrt(r_x*r_x + r_y*r_y) + epsilon;
+            const double div = 1/((r_ij_mag)*(r_ij_mag)*(r_ij_mag));
             // Update forces symmetrically for both particles: F_ij = -F_ji
             f_x_ij[i] += mass_j * div * r_x;
             f_y_ij[i] += mass_j * div * r_y;
@@ -110,13 +106,13 @@ void update_particles(int N, Particle*  particles, double delta_t) {
             f_y_ij[j] += - mass_i * div * r_y;
         }
 
-        double F_x = -G * mass_i * f_x_ij[i];
-        double F_y = -G * mass_i * f_y_ij[i];
-        double mass_i_div = 1.0f / mass_i;
-        double vel_x_next = vel_x_i + delta_t * F_x * mass_i_div;
-        double vel_y_next = vel_y_i + delta_t * F_y * mass_i_div;
-        double pos_x_next = pos_x_i + delta_t * vel_x_next;
-        double pos_y_next = pos_y_i + delta_t * vel_y_next;
+        const double F_x = -G * mass_i * f_x_ij[i];
+        const double F_y = -G * mass_i * f_y_ij[i];
+        const double mass_i_div = 1.0f / mass_i;
+        const double vel_x_next = vel_x_i + delta_t * F_x * mass_i_div;
+        const double vel_y_next = vel_y_i + delta_t * F_y * mass_i_div; 
+        const double pos_x_next = pos_x_i + delta_t * vel_x_next;
+        const double pos_y_next = pos_y_i + delta_t * vel_y_next;
 
         // update
         particles[i].pos_x = pos_x_next;
@@ -124,11 +120,6 @@ void update_particles(int N, Particle*  particles, double delta_t) {
         particles[i].vel_x = vel_x_next;
         particles[i].vel_y = vel_y_next;
     }
-
-    free(f_x_ij);
-    free(f_y_ij);
-    f_x_ij = NULL;
-    f_y_ij = NULL;
 }
 
 void write_history(FILE* fp, int N, Particle* particles) {
@@ -154,16 +145,19 @@ int main(int argc, char *argv[]) {
     const char *version_name = argv[6];
     const double start = get_wall_seconds();
 
-    int N  = atoi(argv[1]);
-    char* filename = argv[2];
-    int nsteps = atoi(argv[3]);
-    double delta_t = strtod(argv[4], NULL);
-    bool en_graphics = (strcmp(argv[5], "1") == 0);
+    // Runtime and compile time constants
+    const int N  = atoi(argv[1]);
+    const char* filename = argv[2];
+    const int nsteps = atoi(argv[3]);
+    const double delta_t = strtod(argv[4], NULL);
+    const bool en_graphics = (strcmp(argv[5], "1") == 0);
+    const double G = 100.0f/N; const double epsilon = 1e-3; // in this case epsilon is really compile time constant
 
-    FILE *fp = fopen("result.gal", "wb");
+    double* f_x_ij = (double*)malloc(N*sizeof(double));
+    double* f_y_ij = (double*)malloc(N*sizeof(double)); // These are used to efficiently pre-compute forces, want to avoid calloc -> memset inside loop is used to reset the arrays
 
-    Particle* particles = read_configuration(filename, N);
-    fclose(fp);
+
+    Particle *particles = read_configuration(filename, N); // current state
 
     if (en_graphics)
     {
@@ -179,7 +173,7 @@ int main(int argc, char *argv[]) {
                 DrawCircle(particles[i].pos_x, particles[i].pos_y, L, W, circleRadius, 1.0/(N+2)*(i+1));
             }
 
-            update_particles(N, particles, delta_t);
+            update_particles(N, particles, delta_t, G, epsilon, f_x_ij, f_y_ij);
 
             Refresh();
             usleep(10000);
@@ -191,7 +185,7 @@ int main(int argc, char *argv[]) {
     {
         for (int step = 0; step < nsteps; step++)
         {
-            update_particles(N, particles, delta_t);
+            update_particles(N, particles, delta_t, G, epsilon, f_x_ij, f_y_ij);
         }
     }
     
@@ -199,20 +193,15 @@ int main(int argc, char *argv[]) {
     // To do
     // free struct Particle
     free(particles);
+    free(f_x_ij);
+    free(f_y_ij);
     particles = NULL;
-
+    f_y_ij = NULL; f_x_ij = NULL;
+    
     const double runtime = get_wall_seconds() - start;
     log_result("timings.txt", runtime, N, version_name, nsteps);
     return 0;
 
 }
 
-// Suggestions to improve the code
-// Malloc one big thing for the full simulation, i.e. this can be pre-computed
-// Then just move pointers around instead
-// Will this code vectorize properly? Vectorization should ideally happen in calcuations
-// All things that does not change should be const int or whatever
-// Is it better to utilize global variables?
-
-// Say its stored in a mtrx, each time step along the i row and each particle in the J:th row
-// move out some constants, avoiding the whole recalculate G, epsilon etc, shebang thing
+// pretty much all "optimizations" I tried did nothing...

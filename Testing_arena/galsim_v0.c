@@ -83,34 +83,35 @@ void update_particles(int N, Particle* particles, Particle* particles_next, doub
 {
     double G = 100.0f/N;
     double epsilon = 1e-3;
-    double* f_x_ij = (double*)calloc(N, sizeof(double));
-    double* f_y_ij = (double*)calloc(N, sizeof(double));
     for (int i = 0; i < N; i++)
-    {        
+    {   
+        double f_x_ij = 0;
+        double f_y_ij = 0;
         double pos_x_i = particles[i].pos_x; //Copy particle[i] to local variables avoiding reading memory each time
         double pos_y_i = particles[i].pos_y;
         double vel_x_i = particles[i].vel_x;
         double vel_y_i = particles[i].vel_y;
         double mass_i = particles[i].mass;
-        for (int j = i+1; j < N; j++)
+        for (int j = 0; j < N; j++)
         {
-            double mass_j = particles[j].mass;
-            double pos_x_j = particles[j].pos_x;
-            double pos_y_j = particles[j].pos_y;
-    
-            double r_x = pos_x_i - pos_x_j;
-            double r_y = pos_y_i - pos_y_j;
-            double r_ij_mag = sqrt(r_x*r_x + r_y*r_y);
+            if (i != j)
+            {
+                double mass_j = particles[j].mass;
+                double pos_x_j = particles[j].pos_x;
+                double pos_y_j = particles[j].pos_y;
+        
+                double r_x = pos_x_i - pos_x_j;
+                double r_y = pos_y_i - pos_y_j;
+                double r_ij_mag = sqrt(r_x*r_x + r_y*r_y);
 
-            double div = 1/((r_ij_mag + epsilon)*(r_ij_mag + epsilon)*(r_ij_mag + epsilon));
-            f_x_ij[i] += mass_j * div * r_x;
-            f_y_ij[i] += mass_j * div * r_y;
-            f_x_ij[j] -= mass_i * div * r_x;
-            f_y_ij[j] -= mass_i * div * r_y;
+                double div = 1/((r_ij_mag + epsilon)*(r_ij_mag + epsilon)*(r_ij_mag + epsilon));
+                f_x_ij += mass_j * div * r_x;
+                f_y_ij += mass_j * div * r_y;
+            }
         }
 
-        double F_x = -G * mass_i * f_x_ij[i];
-        double F_y = -G * mass_i * f_y_ij[i];
+        double F_x = -G * mass_i * f_x_ij;
+        double F_y = -G * mass_i * f_y_ij;
         double mass_i_div = 1.0f / mass_i;
         double vel_x_next = vel_x_i + delta_t * F_x * mass_i_div;
         double vel_y_next = vel_y_i + delta_t * F_y * mass_i_div;
@@ -125,12 +126,20 @@ void update_particles(int N, Particle* particles, Particle* particles_next, doub
         // printf("Particel%d: mass(%.2f) pos(%.2f, %.2f) vel(%.2f, %.2f) brightness(%.2f)\n", i, mass_i,
         //     particles_next[i].pos_x, particles_next[i].pos_y, particles_next[i].vel_x, particles_next[i].vel_y, particles_next[i].brightness);
     }
-    free(f_x_ij);
-    free(f_y_ij);
-    f_x_ij = NULL;
-    f_y_ij = NULL;
 }
 
+void write_history(FILE* fp, int N, Particle* particles)
+{
+    for (int i = 0; i < N; i++)
+    {
+        fwrite(&particles[i].pos_x, sizeof(double), 1, fp);
+        fwrite(&particles[i].pos_y, sizeof(double), 1, fp);
+        fwrite(&particles[i].mass, sizeof(double), 1, fp);
+        fwrite(&particles[i].vel_x, sizeof(double), 1, fp);
+        fwrite(&particles[i].vel_y, sizeof(double), 1, fp);
+        fwrite(&particles[i].brightness, sizeof(double), 1, fp);
+    }
+}
 
 int main(int argc, char *argv[]) {
     
@@ -149,9 +158,8 @@ int main(int argc, char *argv[]) {
     double delta_t = strtod(argv[4], NULL);
     bool en_graphics = (strcmp(argv[5], "1") == 0);
 
-    FILE *fp = fopen("result.gal", "wb");
+
     Particle* particles = read_configuration(filename, N);
-    fclose(fp);
     Particle* particles_next = (Particle*)malloc(N * sizeof(Particle));
     memcpy(particles_next, particles, N * sizeof(Particle));
 
@@ -186,7 +194,8 @@ int main(int argc, char *argv[]) {
             memcpy(particles, particles_next, N * sizeof(Particle));
         }
     }
-    
+
+
     
     // To do
     // free struct Particle
